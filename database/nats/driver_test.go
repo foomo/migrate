@@ -15,7 +15,9 @@ import (
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
 	tcnats "github.com/testcontainers/testcontainers-go/modules/nats"
+	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 // Suppress unused imports in case a future refactor drops one.
@@ -155,6 +157,49 @@ func TestRunKVOps(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestRunObjectStoreOps(t *testing.T) {
+	endpoint := startJetStream(t)
+	d := openDriver(t, endpoint)
+
+	val := base64.StdEncoding.EncodeToString([]byte("hello"))
+	mig := fmt.Sprintf(`[
+		{"op":"create_object_store","config":{"bucket":"assets"}},
+		{"op":"update_object_store","config":{"bucket":"assets","description":"static"}},
+		{"op":"object_put","bucket":"assets","key":"greeting.txt","value_b64":%q}
+	]`, val)
+	require.NoError(t, d.Run(strings.NewReader(mig)))
+
+	ctx := context.Background()
+	js := newJSForTest(t, endpoint)
+	obs, err := js.ObjectStore(ctx, "assets")
+	require.NoError(t, err)
+	got, err := obs.GetBytes(ctx, "greeting.txt")
+	require.NoError(t, err)
+	require.Equal(t, []byte("hello"), got)
+
+	require.NoError(t, d.Run(strings.NewReader(`[{"op":"object_delete","bucket":"assets","key":"greeting.txt"}]`)))
+	_, err = obs.GetBytes(ctx, "greeting.txt")
+	require.ErrorIs(t, err, jetstream.ErrObjectNotFound)
+
+	require.NoError(t, d.Run(strings.NewReader(`[{"op":"delete_object_store","bucket":"assets"}]`)))
+	_, err = js.ObjectStore(ctx, "assets")
+	require.ErrorIs(t, err, jetstream.ErrBucketNotFound)
+}
+
+func TestRunDeleteMissingIsNoOp(t *testing.T) {
+	endpoint := startJetStream(t)
+	d := openDriver(t, endpoint)
+
+	require.NoError(t, d.Run(strings.NewReader(`[{"op":"create_stream","config":{"name":"S","subjects":["s.a"]}}]`)))
+	require.NoError(t, d.Run(strings.NewReader(`[
+		{"op":"delete_stream","name":"MISSING"},
+		{"op":"delete_consumer","stream":"S","name":"missing"},
+		{"op":"delete_consumer","stream":"MISSING","name":"missing"},
+		{"op":"delete_kv","bucket":"missing"},
+		{"op":"delete_object_store","bucket":"missing"}
+	]`)))
+}
+
 func TestRunEmptyIsNoOp(t *testing.T) {
 	endpoint := startJetStream(t)
 	d := openDriver(t, endpoint)
@@ -177,7 +222,8 @@ func TestDropWipesEverything(t *testing.T) {
 	require.NoError(t, d.Run(strings.NewReader(`[
 		{"op":"create_stream","config":{"name":"A","subjects":["a"]}},
 		{"op":"create_stream","config":{"name":"B","subjects":["b"]}},
-		{"op":"create_kv","config":{"bucket":"data"}}
+		{"op":"create_kv","config":{"bucket":"data"}},
+		{"op":"create_object_store","config":{"bucket":"blobs"}}
 	]`)))
 	require.NoError(t, d.SetVersion(3, false))
 	require.NoError(t, d.Drop())
@@ -192,6 +238,10 @@ func TestDropWipesEverything(t *testing.T) {
 	buckets, err := collectNames(kl.Name(), kl.Error)
 	require.NoError(t, err)
 	require.Empty(t, buckets)
+	ol := js.ObjectStoreNames(ctx)
+	objectStores, err := collectNames(ol.Name(), ol.Error)
+	require.NoError(t, err)
+	require.Empty(t, objectStores)
 }
 
 func TestWithInstanceUsesExistingConn(t *testing.T) {
@@ -242,7 +292,11 @@ func startJetStream(t *testing.T) string {
 	defer cancel()
 
 	// https://hub.docker.com/_/nats/tags
-	container, err := tcnats.Run(ctx, "nats:2.14.2-alpine")
+	// The module only waits for the port, which docker-proxy can expose before
+	// nats-server accepts clients (connect: EOF). Wait for readiness too.
+	container, err := tcnats.Run(ctx, "nats:2.14.2-alpine",
+		testcontainers.WithAdditionalWaitStrategy(wait.ForLog("Server is ready")),
+	)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_ = container.Terminate(context.Background())

@@ -37,7 +37,7 @@ go.work:
 
 .PHONY: check
 ## Run lint & tests
-check: tidy generate lint.fix test schema audit
+check: tidy generate actionlint lint.fix test schema audit
 
 .PHONY: lint
 ## Run linter
@@ -61,25 +61,25 @@ generate:
 ## Run tests
 test:
 	@echo "〉go test"
-	@GO_TEST_TAGS=-skip go test -tags=safe -shuffle=on -coverprofile=coverage.out work
+	@GO_TEST_TAGS=-skip gotestsum -- -tags=safe -shuffle=on -coverprofile=coverage.out work
 
 .PHONY: test.race
 ## Run tests with -race
 test.race:
 	@echo "〉go test with -race"
-	@GO_TEST_TAGS=-skip go test -tags=safe -shuffle=on -coverprofile=coverage.out -race work
+	@GO_TEST_TAGS=-skip gotestsum -- -tags=safe -shuffle=on -coverprofile=coverage.out -race work
 
 .PHONY: test.update
 ## Run tests with -update
 test.update:
 	@echo "〉go test with -update"
-	@GO_TEST_TAGS=-skip go test -tags=safe --shuffle=on coverprofile=coverage.out -update work
+	@GO_TEST_TAGS=-skip gotestsum -- -tags=safe --shuffle=on coverprofile=coverage.out -update work
 
 .PHONY: test.bench
 ## Run tests with -bench
 test.bench:
 	@echo "〉go bench"
-	@GO_TEST_TAGS=-skip go test -tags=safe -bench=. -benchmem work
+	@GO_TEST_TAGS=-skip gotestsum -- -tags=safe -bench=. -benchmem work
 
 ### Security
 
@@ -87,7 +87,6 @@ test.bench:
 ## Run security audit
 audit:
 	@echo "〉security audit"
-	@go install golang.org/x/vuln/cmd/govulncheck@latest
 	@$(foreach mod,$(GOMODS), (cd $(dir $(mod)) && echo "📂 $(dir $(mod))" && govulncheck ./...) &&) true
 
 ### Dependencies
@@ -100,18 +99,18 @@ tidy:
 	@go work use -r . && go work sync
 
 .PHONY: outdated
-## Show outdated direct dependencies in all go.mod files
+## Show outdated direct dependencies
 outdated:
 	@echo "〉go mod outdated"
-	@$(foreach mod,$(GOMODS), (cd $(dir $(mod)) && echo "📂 $(dir $(mod))" && go mod tidy && go list -u -m -json all | go-mod-outdated -update -direct) &&) true
+	@$(foreach mod,$(GOMODS),(cd $(dir $(mod)) && echo "📂 $(dir $(mod))" && GOWORK=off go-mod-upgrade --cooldown 7d --ignore '^github\.com/foomo/migrate' --list) &&) true
 
 .PHONY: upgrade
-## Upgrade direct dependencies in all go.mod files
+## Upgrade direct dependencies
 upgrade:
 	@echo "〉go mod upgrade"
-	@rm -f go.work go.work.sum
-	@$(foreach mod,$(GOMODS), (cd $(dir $(mod)) && echo "📂 $(dir $(mod))" && go mod tidy && deps=$$(go list -u -m -f '{{if and (not .Main) (not .Indirect) .Update}}{{.Path}}{{end}}' all); [ -z "$$deps" ] || for dep in $$deps; do go get "$$dep@latest"; done; go mod tidy) &&) true
+	@$(foreach mod,$(GOMODS),(cd $(dir $(mod)) && echo "📂 $(dir $(mod))" && GOWORK=off go-mod-upgrade --cooldown 7d --ignore '^github\.com/foomo/migrate') &&) true
 	@$(MAKE) tidy
+
 
 ### Release
 

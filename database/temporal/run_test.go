@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"go.temporal.io/api/workflowservice/v1"
 
@@ -51,5 +52,43 @@ func TestRunUnknownOp(t *testing.T) {
 	err := d.Run(strings.NewReader(`[{"op":"nope"}]`))
 	if err == nil || !strings.Contains(err.Error(), "unknown op") {
 		t.Fatalf("Run unknown op = %v, want 'unknown op' error", err)
+	}
+}
+
+func TestRunDeleteMissingIsNoop(t *testing.T) {
+	t.Parallel()
+	c := startTemporal(t)
+	d, _ := temporal.WithInstance(c, &temporal.Config{Namespace: "default"})
+
+	body := `[
+	  {"op":"delete_schedule","request":{"namespace":"default","scheduleId":"missing"}},
+	  {"op":"delete_namespace","request":{"namespace":"missing"}}
+	]`
+	if err := d.Run(strings.NewReader(body)); err != nil {
+		t.Fatalf("Run delete missing: %v", err)
+	}
+}
+
+func TestRunRegisterNamespaceRerun(t *testing.T) {
+	t.Parallel()
+	c := startTemporal(t)
+	d, _ := temporal.WithInstance(c, &temporal.Config{Namespace: "default"})
+
+	body := `[{"op":"register_namespace","request":{"namespace":"rerun","description":"d","data":{"k":"v"},"workflowExecutionRetentionPeriod":"86400s"}}]`
+	if err := d.Run(strings.NewReader(body)); err != nil {
+		t.Fatalf("first Run: %v", err)
+	}
+	// Namespace registration is async; give it a moment to be describable.
+	time.Sleep(2 * time.Second)
+
+	if err := d.Run(strings.NewReader(body)); err != nil {
+		t.Fatalf("rerun with same config: %v", err)
+	}
+
+	changed := strings.Replace(body, `"86400s"`, `"172800s"`, 1)
+
+	err := d.Run(strings.NewReader(changed))
+	if err == nil || !strings.Contains(err.Error(), "workflow_execution_retention_period") {
+		t.Fatalf("rerun with changed config = %v, want retention mismatch error", err)
 	}
 }
