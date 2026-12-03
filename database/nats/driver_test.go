@@ -184,6 +184,20 @@ func TestRunObjectStoreOps(t *testing.T) {
 	require.ErrorIs(t, err, jetstream.ErrBucketNotFound)
 }
 
+func TestRunDeleteMissingIsNoOp(t *testing.T) {
+	endpoint := startJetStream(t)
+	d := openDriver(t, endpoint)
+
+	require.NoError(t, d.Run(strings.NewReader(`[{"op":"create_stream","config":{"name":"S","subjects":["s.a"]}}]`)))
+	require.NoError(t, d.Run(strings.NewReader(`[
+		{"op":"delete_stream","name":"MISSING"},
+		{"op":"delete_consumer","stream":"S","name":"missing"},
+		{"op":"delete_consumer","stream":"MISSING","name":"missing"},
+		{"op":"delete_kv","bucket":"missing"},
+		{"op":"delete_object_store","bucket":"missing"}
+	]`)))
+}
+
 func TestRunEmptyIsNoOp(t *testing.T) {
 	endpoint := startJetStream(t)
 	d := openDriver(t, endpoint)

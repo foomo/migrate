@@ -45,12 +45,12 @@ An empty body (or all-whitespace) is a no-op — useful for `.down` files that s
 
 | Op                   | Temporal API                                        | Notes                                      |
 |----------------------|-----------------------------------------------------|--------------------------------------------|
-| `register_namespace` | `WorkflowService.RegisterNamespace`                 |                                            |
+| `register_namespace` | `WorkflowService.RegisterNamespace`                 | Rerun OK if existing namespace matches     |
 | `update_namespace`   | `WorkflowService.UpdateNamespace`                   |                                            |
-| `delete_namespace`   | `OperatorService.DeleteNamespace`                   |                                            |
-| `create_schedule`    | `WorkflowService.CreateSchedule`                    |                                            |
+| `delete_namespace`   | `OperatorService.DeleteNamespace`                   | Missing namespace is not an error          |
+| `create_schedule`    | `WorkflowService.CreateSchedule`                    | Rerun OK with same `requestId` (required)  |
 | `update_schedule`    | `WorkflowService.UpdateSchedule`                    |                                            |
-| `delete_schedule`    | `WorkflowService.DeleteSchedule`                    |                                            |
+| `delete_schedule`    | `WorkflowService.DeleteSchedule`                    | Missing schedule is not an error           |
 | `raw`                | any method (see below)                              | Escape hatch for any gRPC call             |
 
 ### `raw` — escape hatch

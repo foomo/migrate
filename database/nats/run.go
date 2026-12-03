@@ -109,8 +109,8 @@ func (d *Driver) Run(migration io.Reader) error {
 	return nil
 }
 
-// applyOp executes a single op against JetStream. kv_delete and object_delete
-// succeed when the key does not exist.
+// applyOp executes a single op against JetStream. The delete_* kinds,
+// kv_delete and object_delete succeed when the target does not exist.
 func (d *Driver) applyOp(ctx context.Context, op Op) error {
 	switch op.Kind {
 	case opCreateStream:
@@ -131,7 +131,7 @@ func (d *Driver) applyOp(ctx context.Context, op Op) error {
 		if op.Name == "" {
 			return fmt.Errorf("missing name")
 		}
-		return d.js.DeleteStream(ctx, op.Name)
+		return ignoreNotFound(d.js.DeleteStream(ctx, op.Name))
 
 	case opCreateConsumer:
 		if op.Stream == "" {
@@ -157,7 +157,7 @@ func (d *Driver) applyOp(ctx context.Context, op Op) error {
 		if op.Stream == "" || op.Name == "" {
 			return fmt.Errorf("missing stream or name")
 		}
-		return d.js.DeleteConsumer(ctx, op.Stream, op.Name)
+		return ignoreNotFound(d.js.DeleteConsumer(ctx, op.Stream, op.Name))
 
 	case opCreateKV:
 		cfg, err := decodeKVConfig(op.Config)
@@ -177,7 +177,7 @@ func (d *Driver) applyOp(ctx context.Context, op Op) error {
 		if op.Bucket == "" {
 			return fmt.Errorf("missing bucket")
 		}
-		return d.js.DeleteKeyValue(ctx, op.Bucket)
+		return ignoreNotFound(d.js.DeleteKeyValue(ctx, op.Bucket))
 
 	case opKVPut:
 		if op.Bucket == "" || op.Key == "" {
@@ -221,7 +221,7 @@ func (d *Driver) applyOp(ctx context.Context, op Op) error {
 		if op.Bucket == "" {
 			return fmt.Errorf("missing bucket")
 		}
-		return d.js.DeleteObjectStore(ctx, op.Bucket)
+		return ignoreNotFound(d.js.DeleteObjectStore(ctx, op.Bucket))
 
 	case opObjectPut:
 		if op.Bucket == "" || op.Key == "" {
@@ -254,6 +254,15 @@ func (d *Driver) applyOp(ctx context.Context, op Op) error {
 	default:
 		return fmt.Errorf("unknown op %q", op.Kind)
 	}
+}
+
+// ignoreNotFound returns nil when err reports a missing stream, consumer or
+// bucket, so delete ops can be re-run after a partially applied migration.
+func ignoreNotFound(err error) error {
+	if errors.Is(err, jetstream.ErrStreamNotFound) || errors.Is(err, jetstream.ErrConsumerNotFound) {
+		return nil
+	}
+	return err
 }
 
 // decodeStreamConfig decodes raw into a [jetstream.StreamConfig].
