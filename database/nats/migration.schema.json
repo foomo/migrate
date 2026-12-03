@@ -38,12 +38,17 @@
             "update_kv",
             "delete_kv",
             "kv_put",
-            "kv_delete"
+            "kv_delete",
+            "create_object_store",
+            "update_object_store",
+            "delete_object_store",
+            "object_put",
+            "object_delete"
           ]
         },
         "config": {
           "type": "object",
-          "description": "Raw jetstream.StreamConfig / ConsumerConfig / KeyValueConfig, forwarded verbatim to nats.go."
+          "description": "Raw jetstream.StreamConfig / ConsumerConfig / KeyValueConfig / ObjectStoreConfig, forwarded to nats.go. Object stores set expiry with max_age (ttl is rejected). Duration fields (max_age, ttl, ack_wait, backoff, ...) accept integer nanoseconds or a string such as \"24h\" or \"7d\"."
         },
         "stream": { "type": "string" },
         "bucket": { "type": "string" },
@@ -85,6 +90,22 @@
         },
         {
           "if": { "properties": { "op": { "const": "kv_delete" } } },
+          "then": { "required": ["bucket", "key"] }
+        },
+        {
+          "if": { "properties": { "op": { "enum": ["create_object_store", "update_object_store"] } } },
+          "then": { "required": ["config"] }
+        },
+        {
+          "if": { "properties": { "op": { "const": "delete_object_store" } } },
+          "then": { "required": ["bucket"] }
+        },
+        {
+          "if": { "properties": { "op": { "const": "object_put" } } },
+          "then": { "required": ["bucket", "key", "value_b64"] }
+        },
+        {
+          "if": { "properties": { "op": { "const": "object_delete" } } },
           "then": { "required": ["bucket", "key"] }
         }
       ]

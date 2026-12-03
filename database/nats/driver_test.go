@@ -155,6 +155,35 @@ func TestRunKVOps(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestRunObjectStoreOps(t *testing.T) {
+	endpoint := startJetStream(t)
+	d := openDriver(t, endpoint)
+
+	val := base64.StdEncoding.EncodeToString([]byte("hello"))
+	mig := fmt.Sprintf(`[
+		{"op":"create_object_store","config":{"bucket":"assets"}},
+		{"op":"update_object_store","config":{"bucket":"assets","description":"static"}},
+		{"op":"object_put","bucket":"assets","key":"greeting.txt","value_b64":%q}
+	]`, val)
+	require.NoError(t, d.Run(strings.NewReader(mig)))
+
+	ctx := context.Background()
+	js := newJSForTest(t, endpoint)
+	obs, err := js.ObjectStore(ctx, "assets")
+	require.NoError(t, err)
+	got, err := obs.GetBytes(ctx, "greeting.txt")
+	require.NoError(t, err)
+	require.Equal(t, []byte("hello"), got)
+
+	require.NoError(t, d.Run(strings.NewReader(`[{"op":"object_delete","bucket":"assets","key":"greeting.txt"}]`)))
+	_, err = obs.GetBytes(ctx, "greeting.txt")
+	require.ErrorIs(t, err, jetstream.ErrObjectNotFound)
+
+	require.NoError(t, d.Run(strings.NewReader(`[{"op":"delete_object_store","bucket":"assets"}]`)))
+	_, err = js.ObjectStore(ctx, "assets")
+	require.ErrorIs(t, err, jetstream.ErrBucketNotFound)
+}
+
 func TestRunEmptyIsNoOp(t *testing.T) {
 	endpoint := startJetStream(t)
 	d := openDriver(t, endpoint)
@@ -177,7 +206,8 @@ func TestDropWipesEverything(t *testing.T) {
 	require.NoError(t, d.Run(strings.NewReader(`[
 		{"op":"create_stream","config":{"name":"A","subjects":["a"]}},
 		{"op":"create_stream","config":{"name":"B","subjects":["b"]}},
-		{"op":"create_kv","config":{"bucket":"data"}}
+		{"op":"create_kv","config":{"bucket":"data"}},
+		{"op":"create_object_store","config":{"bucket":"blobs"}}
 	]`)))
 	require.NoError(t, d.SetVersion(3, false))
 	require.NoError(t, d.Drop())
@@ -192,6 +222,10 @@ func TestDropWipesEverything(t *testing.T) {
 	buckets, err := collectNames(kl.Name(), kl.Error)
 	require.NoError(t, err)
 	require.Empty(t, buckets)
+	ol := js.ObjectStoreNames(ctx)
+	objectStores, err := collectNames(ol.Name(), ol.Error)
+	require.NoError(t, err)
+	require.Empty(t, objectStores)
 }
 
 func TestWithInstanceUsesExistingConn(t *testing.T) {
