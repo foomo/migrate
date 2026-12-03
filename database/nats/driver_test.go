@@ -15,7 +15,9 @@ import (
 	natsgo "github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
 	tcnats "github.com/testcontainers/testcontainers-go/modules/nats"
+	"github.com/testcontainers/testcontainers-go/wait"
 )
 
 // Suppress unused imports in case a future refactor drops one.
@@ -290,7 +292,11 @@ func startJetStream(t *testing.T) string {
 	defer cancel()
 
 	// https://hub.docker.com/_/nats/tags
-	container, err := tcnats.Run(ctx, "nats:2.14.2-alpine")
+	// The module only waits for the port, which docker-proxy can expose before
+	// nats-server accepts clients (connect: EOF). Wait for readiness too.
+	container, err := tcnats.Run(ctx, "nats:2.14.2-alpine",
+		testcontainers.WithAdditionalWaitStrategy(wait.ForLog("Server is ready")),
+	)
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		_ = container.Terminate(context.Background())
