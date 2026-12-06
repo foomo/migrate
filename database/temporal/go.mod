@@ -1,13 +1,13 @@
 module github.com/foomo/migrate/database/temporal
 
-go 1.26.0
+go 1.27
 
 require (
-	github.com/foomo/go v0.14.0
-	github.com/foomo/testcontainers-go/modules/temporal v0.0.0-20260529075357-1a2296c51a74
+	github.com/foomo/go v0.17.1
+	github.com/foomo/testcontainers-go/modules/temporal v0.3.0
 	github.com/golang-migrate/migrate/v4 v4.19.1
-	go.temporal.io/api v1.62.12
-	go.temporal.io/sdk v1.44.1
+	go.temporal.io/api v1.63.4
+	go.temporal.io/sdk v1.47.0
 	google.golang.org/protobuf v1.36.11
 )
 
@@ -48,6 +48,7 @@ require (
 	github.com/moby/sys/user v0.4.1 // indirect
 	github.com/moby/sys/userns v0.1.0 // indirect
 	github.com/moby/term v0.5.2 // indirect
+	github.com/nexus-rpc/nexus-proto-annotations v0.1.0 // indirect
 	github.com/nexus-rpc/sdk-go v0.6.0 // indirect
 	github.com/opencontainers/go-digest v1.0.0 // indirect
 	github.com/opencontainers/image-spec v1.1.1 // indirect
